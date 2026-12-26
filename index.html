@@ -44,7 +44,7 @@ const capa=L.layerGroup().addTo(map);
 const EST={pend:['Pendiente','#6b7280'],pago:['PAGÓ','#1b8a4b'],nopago:['NO PAGÓ','#b3261e'],noestaba:['NO ESTABA','#b3261e'],abono:['ABONÓ','#e6b800'],hoy:['PAGA HOY','#e6b800'],vis:['Visitado','#1a6be0']};
 const color=Object.fromEntries(Object.entries(EST).map(([k,v])=>[k,v[1]]));
 C.forEach(c=>{if(c.est==='ok')c.est='vis';if(c.est==='no')c.est='noestaba'});
-const botones=c=>['pago','nopago','noestaba','abono','hoy','pend'].map(k=>`<button data-a="${k}">${EST[k][0]}</button>`).join('')+`<br><a href="https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}" target="_blank" rel="noopener">Google Maps</a><a href="https://waze.com/ul?ll=${c.lat},${c.lng}&navigate=yes" target="_blank" rel="noopener">Waze</a>`;
+const botones=c=>['pago','nopago','noestaba','abono','hoy','pend'].map(k=>`<button data-a="${k}">${EST[k][0]}</button>`).join('')+`<br><button data-a="copiar" class="p">Copiar coordenadas</button>`;
 const msg=t=>$('msg').textContent=t;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const guardar=()=>{try{localStorage.setItem('ruta',JSON.stringify(C))}catch(e){msg('No se pudo guardar. Haga un respaldo.')}};
@@ -75,7 +75,13 @@ function pintar(){
   $('res').textContent=`${V.length} clientes · `+Object.keys(EST).map(k=>[EST[k][0],V.filter(c=>c.est===k).length]).filter(x=>x[1]).map(x=>x.join(': ')).join(' · ');
 }
 
+function copiar(c){
+  const t=`${c.lat}, ${c.lng}`;
+  const manual=()=>prompt('Mantenga presionado para copiar:',t);
+  navigator.clipboard?navigator.clipboard.writeText(t).then(()=>alert('Coordenadas copiadas: '+t),manual):manual();
+}
 function accion(c,a){
+  if(a==='copiar'){copiar(c);return}
   if(a==='del'){if(!confirm('¿Borrar este cliente?'))return;C.splice(C.indexOf(c),1)}
   else{c.est=a;c.hora=a==='pend'?'':new Date().toLocaleString('es-HN',{dateStyle:'short',timeStyle:'short'})}
   guardar();pintar();
