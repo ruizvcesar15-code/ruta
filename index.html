@@ -35,7 +35,7 @@ li.ok{border-color:#1b8a4b}li.no{border-color:#b3261e}ul{padding:0}
 </main>
 <script>
 const $=id=>document.getElementById(id);
-let C=[],yo=null,punto=null,watch=null,linea;
+let C=[],yo=null,punto=null,watch=null;
 try{C=JSON.parse(localStorage.getItem('ruta'))||[]}catch(e){}
 const map=L.map('map').setView([14.7,-86.8],7);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
@@ -53,24 +53,36 @@ function pintar(){
   $('filtro').value=C.some(c=>c.zona===sel)?sel:'';
   capa.clearLayers();$('lista').innerHTML='';
   const V=visibles();
-  V.forEach((c,i)=>{
-    L.marker([c.lat,c.lng],{icon:L.divIcon({className:'',iconSize:[26,26],html:`<div class="n" style="background:${color[c.est]}">${i+1}</div>`})}).bindPopup(esc(c.nom)).addTo(capa);
+  const cuenta={};
+  V.forEach(c=>{
+    const num=cuenta[c.zona]=(cuenta[c.zona]||0)+1;
+    L.marker([c.lat,c.lng],{icon:L.divIcon({className:'',iconSize:[26,26],html:`<div class="n" style="background:${color[c.est]}">${num}</div>`})}).bindPopup(()=>ficha(c,num)).addTo(capa);
     const li=document.createElement('li');li.className=c.est;
-    li.innerHTML=`<b>${i+1}. ${esc(c.nom)}</b> (${esc(c.zona)}) ${c.hora?'· '+c.hora:''}<br>${c.nota?esc(c.nota)+'<br>':''}
+    li.innerHTML=`<b>${num}. ${esc(c.nom)}</b> (${esc(c.zona)}) ${c.hora?'· '+c.hora:''}<br>${c.nota?esc(c.nota)+'<br>':''}
     <button data-a="ok">Visitado</button><button data-a="no">No estaba</button><button data-a="pend">Pendiente</button><button data-a="ir">Navegar</button><button data-a="del">Borrar</button>`;
     li.onclick=e=>{
       const a=e.target.dataset.a;
       if(!a){map.setView([c.lat,c.lng],16);return}
-      if(a==='ir'){window.open(`https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}`);return}
-      if(a==='del'){if(!confirm('¿Borrar este cliente?'))return;C.splice(C.indexOf(c),1)}
-      else{c.est=a;c.hora=a==='pend'?'':new Date().toLocaleString('es-HN',{dateStyle:'short',timeStyle:'short'})}
-      guardar();pintar();
+      accion(c,a);
     };
     $('lista').appendChild(li);
   });
-  if(linea)linea.remove();
-  linea=L.polyline(V.filter(c=>c.est==='pend').map(c=>[c.lat,c.lng]),{color:'#0d5c46',dashArray:'6 6'}).addTo(map);
   $('res').textContent=`${V.filter(c=>c.est==='ok').length} visitados, ${V.filter(c=>c.est==='pend').length} pendientes, ${V.length} en total`;
+}
+
+const estado={pend:'Pendiente',ok:'Visitado',no:'No estaba'};
+function accion(c,a){
+  if(a==='ir'){window.open(`https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}`);return}
+  if(a==='del'){if(!confirm('¿Borrar este cliente?'))return;C.splice(C.indexOf(c),1)}
+  else{c.est=a;c.hora=a==='pend'?'':new Date().toLocaleString('es-HN',{dateStyle:'short',timeStyle:'short'})}
+  guardar();pintar();
+}
+function ficha(c,num){
+  const d=document.createElement('div');
+  d.innerHTML=`<b>${num}. ${esc(c.nom)}</b><br>${esc(c.zona)}<br>Estado: <b>${estado[c.est]}</b> ${c.hora||''}<br>${c.nota?'Nota: '+esc(c.nota)+'<br>':''}${yo?'A '+km(yo,c).toFixed(1)+' km en línea recta<br>':''}<br>
+  <button data-a="ok">Visitado</button><button data-a="no">No estaba</button><button data-a="pend">Pendiente</button><button data-a="ir">Navegar</button>`;
+  d.onclick=e=>{const a=e.target.dataset.a;if(a)accion(c,a)};
+  return d;
 }
 
 function ubicar(){
