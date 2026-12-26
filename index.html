@@ -12,10 +12,11 @@
 input,select,button{font:inherit;padding:10px;border:1px solid #9bb0a6;border-radius:6px;background:#fff;color:inherit}
 input,select{width:100%;margin-bottom:6px}
 button{margin:0 4px 6px 0}button.p{background:#0d5c46;color:#fff;border-color:#0d5c46}
-li{background:#fff;border-left:6px solid #d97a00;padding:8px;margin-bottom:6px;list-style:none}
+a[rel]{display:inline-block;padding:10px;margin:0 4px 6px 0;border-radius:6px;background:#0d5c46;color:#fff!important;text-decoration:none}li{background:#fff;border-left:6px solid #d97a00;padding:8px;margin-bottom:6px;list-style:none}
 li.ok{border-color:#1b8a4b}li.no{border-color:#b3261e}ul{padding:0}
 .n{color:#fff;border-radius:50%;width:26px;height:26px;text-align:center;line-height:26px;font-weight:700}
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
 <body>
 <div id="map"></div>
@@ -30,7 +31,7 @@ li.ok{border-color:#1b8a4b}li.no{border-color:#b3261e}ul{padding:0}
 <p id="res"></p>
 <ul id="lista"></ul>
 <button id="csv" class="p">Importar lista (CSV)</button><input type="file" id="fcsv" accept=".csv,text/csv" hidden>
-<button id="act" class="p">Cargar mis clientes (25/12)</button><button id="exp">Guardar respaldo</button><button id="imp">Cargar respaldo</button><button id="reset">Nueva jornada</button>
+<button id="act" class="p">Cargar mis clientes (25/12)</button><button id="xdia" class="p">Excel del día</button><button id="xtot" class="p">Excel total</button><br><button id="exp">Guardar respaldo</button><button id="imp">Cargar respaldo</button><button id="reset">Nueva jornada</button>
 <input type="file" id="file" accept=".json" hidden>
 </main>
 <script>
@@ -40,7 +41,10 @@ try{C=JSON.parse(localStorage.getItem('ruta'))||[]}catch(e){}
 const map=L.map('map').setView([14.7,-86.8],7);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
 const capa=L.layerGroup().addTo(map);
-const color={pend:'#d97a00',ok:'#1b8a4b',no:'#b3261e'};
+const EST={pend:['Pendiente','#6b7280'],pago:['PAGÓ','#1b8a4b'],nopago:['NO PAGÓ','#b3261e'],noestaba:['NO ESTABA','#b3261e'],abono:['ABONÓ','#e6b800'],hoy:['PAGA HOY','#e6b800'],vis:['Visitado','#1a6be0']};
+const color=Object.fromEntries(Object.entries(EST).map(([k,v])=>[k,v[1]]));
+C.forEach(c=>{if(c.est==='ok')c.est='vis';if(c.est==='no')c.est='noestaba'});
+const botones=c=>['pago','nopago','noestaba','abono','hoy','pend'].map(k=>`<button data-a="${k}">${EST[k][0]}</button>`).join('')+`<br><a href="https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}" target="_blank" rel="noopener">Google Maps</a><a href="https://waze.com/ul?ll=${c.lat},${c.lng}&navigate=yes" target="_blank" rel="noopener">Waze</a>`;
 const msg=t=>$('msg').textContent=t;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const guardar=()=>{try{localStorage.setItem('ruta',JSON.stringify(C))}catch(e){msg('No se pudo guardar. Haga un respaldo.')}};
@@ -57,30 +61,29 @@ function pintar(){
   V.forEach(c=>{
     const num=cuenta[c.zona]=(cuenta[c.zona]||0)+1;
     L.marker([c.lat,c.lng],{icon:L.divIcon({className:'',iconSize:[26,26],html:`<div class="n" style="background:${color[c.est]}">${num}</div>`})}).bindPopup(()=>ficha(c,num)).addTo(capa);
-    const li=document.createElement('li');li.className=c.est;
+    const li=document.createElement('li');li.style.borderLeftColor=color[c.est];
     li.innerHTML=`<b>${num}. ${esc(c.nom)}</b> (${esc(c.zona)}) ${c.hora?'· '+c.hora:''}<br>${c.nota?esc(c.nota)+'<br>':''}
-    <button data-a="ok">Visitado</button><button data-a="no">No estaba</button><button data-a="pend">Pendiente</button><button data-a="ir">Navegar</button><button data-a="del">Borrar</button>`;
+    Estado: <b>${EST[c.est][0]}</b><br>${botones(c)}<button data-a="del">Borrar</button>`;
     li.onclick=e=>{
+      if(e.target.tagName==='A')return;
       const a=e.target.dataset.a;
       if(!a){map.setView([c.lat,c.lng],16);return}
       accion(c,a);
     };
     $('lista').appendChild(li);
   });
-  $('res').textContent=`${V.filter(c=>c.est==='ok').length} visitados, ${V.filter(c=>c.est==='pend').length} pendientes, ${V.length} en total`;
+  $('res').textContent=`${V.length} clientes · `+Object.keys(EST).map(k=>[EST[k][0],V.filter(c=>c.est===k).length]).filter(x=>x[1]).map(x=>x.join(': ')).join(' · ');
 }
 
-const estado={pend:'Pendiente',ok:'Visitado',no:'No estaba'};
 function accion(c,a){
-  if(a==='ir'){window.open(`https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}`);return}
   if(a==='del'){if(!confirm('¿Borrar este cliente?'))return;C.splice(C.indexOf(c),1)}
   else{c.est=a;c.hora=a==='pend'?'':new Date().toLocaleString('es-HN',{dateStyle:'short',timeStyle:'short'})}
   guardar();pintar();
 }
 function ficha(c,num){
   const d=document.createElement('div');
-  d.innerHTML=`<b>${num}. ${esc(c.nom)}</b><br>${esc(c.zona)}<br>Estado: <b>${estado[c.est]}</b> ${c.hora||''}<br>${c.nota?'Nota: '+esc(c.nota)+'<br>':''}${yo?'A '+km(yo,c).toFixed(1)+' km en línea recta<br>':''}<br>
-  <button data-a="ok">Visitado</button><button data-a="no">No estaba</button><button data-a="pend">Pendiente</button><button data-a="ir">Navegar</button>`;
+  d.innerHTML=`<b>${num}. ${esc(c.nom)}</b><br>${esc(c.zona)}<br>Estado: <b>${EST[c.est][0]}</b> ${c.hora||''}<br>${c.nota?'Nota: '+esc(c.nota)+'<br>':''}${yo?'A '+km(yo,c).toFixed(1)+' km en línea recta<br>':''}<br>
+  ${botones(c)}`;
   d.onclick=e=>{const a=e.target.dataset.a;if(a)accion(c,a)};
   return d;
 }
@@ -143,6 +146,20 @@ $('add').onclick=()=>{
 $('aqui').onclick=()=>yo?agregar(yo.lat,yo.lng):ubicar();
 $('yo').onclick=ubicar;
 $('filtro').onchange=pintar;
+function excel(lista,nombre){
+  if(!window.XLSX){msg('No cargó el generador de Excel. Revise su conexión y recargue.');return}
+  if(!lista.length){msg('No hay clientes para exportar.');return}
+  const n={},det=lista.map(c=>({'N°':n[c.zona]=(n[c.zona]||0)+1,'Día y sector':c.zona,Cliente:c.nom,Estado:EST[c.est][0],'Fecha y hora':c.hora||'',Nota:c.nota||'',Latitud:c.lat,Longitud:c.lng}));
+  const res=[...new Set(lista.map(c=>c.zona)),'TOTAL'].map(z=>{
+    const g=z==='TOTAL'?lista:lista.filter(c=>c.zona===z),f={'Día y sector':z,Clientes:g.length};
+    Object.keys(EST).forEach(k=>f[EST[k][0]]=g.filter(c=>c.est===k).length);return f;
+  });
+  const wb=XLSX.utils.book_new();
+  [['Resumen',res],['Detalle',det]].forEach(([t,d])=>{const h=XLSX.utils.json_to_sheet(d);h['!cols']=Object.keys(d[0]).map(k=>({wch:k==='Cliente'?40:k==='Día y sector'?26:14}));XLSX.utils.book_append_sheet(wb,h,t)});
+  XLSX.writeFile(wb,`${nombre}_${new Date().toLocaleDateString('sv')}.xlsx`);
+}
+$('xdia').onclick=()=>$('filtro').value?excel(visibles(),'ruta_'+$('filtro').value.replace(/\W+/g,'_')):msg('Elija primero un día en el filtro.');
+$('xtot').onclick=()=>excel(C,'ruta_total');
 $('reset').onclick=()=>{if(confirm('¿Marcar todos como pendientes?')){C.forEach(c=>{c.est='pend';c.hora=''});guardar();pintar()}};
 $('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(C)],{type:'application/json'}));a.download='ruta.json';a.click()};
 $('imp').onclick=()=>$('file').click();
